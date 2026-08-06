@@ -1,0 +1,13 @@
+.env
+*.session
+*.session-journal
+state.db
+alerts.jsonl
+health.json
+state.db-*
+http_state.json
+__pycache__/
+*.pyc
+.venv/
+requirements-core.txt.lock
+.pytest_cache/

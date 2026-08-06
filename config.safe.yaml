@@ -1,0 +1,71 @@
+# MAXIMUM-CAUTION CONFIG
+#
+# Use this one if you want zero exposure of any personal account.
+#
+#   python -m vsm.main --config config.safe.yaml --once
+#
+# Differences from config.yaml:
+#   * Telegram source OFF   -> your Telegram account is never used, so it can
+#                              never be flood-limited, and you never have to
+#                              join channels full of people illegally reselling
+#                              appointments.
+#   * Reddit source OFF     -> nothing but plain public-website reading.
+#   * Slower polling        -> 5 minutes, which no site could call abusive.
+#   * Free channels only    -> no Twilio account, no payment details anywhere.
+#
+# What's left: reading one public webpage, politely, on a timer. That is the
+# same thing your browser does when you refresh a page, and it involves no
+# account, no login, and no terms of service you have agreed to.
+#
+# Tradeoff: slower. You will hear about slots minutes later than the Telegram
+# path would tell you. That is the price of not putting any account at risk,
+# and for most people it is the right trade.
+
+poll_seconds: 300
+state_db: state.db
+alert_log: alerts.jsonl    # every alert logged, so precision is measurable
+health_file: health.json  # tracks whether sources have gone blind
+heartbeat_hours: 24       # daily "still alive" ping; 0 to turn off
+log_level: INFO
+
+filters:
+  visa_types: ["H-1B"]
+  appt_kinds: ["interview", "dropbox", "biometrics"]
+  consulates: []
+  min_confidence: 0.35
+  earliest: null
+  latest: null
+  max_events_per_alert: 12
+
+sources:
+  visagrader:
+    enabled: true       # public page, no login, no account
+  reddit:
+    enabled: false
+  telegram:
+    enabled: false      # leave this OFF for maximum caution
+
+notifications:
+  ntfy:
+    enabled: true
+    server: https://ntfy.sh
+    topic: ${NTFY_TOPIC}
+    priority: 5
+    min_confidence: 0.35
+    max_per_hour: 40
+
+  email:
+    enabled: true
+    host: smtp.gmail.com
+    port: 465
+    use_ssl: true
+    username: ${SMTP_USER}
+    password: ${SMTP_PASS}
+    from_addr: ${SMTP_USER}
+    to_addrs: ["amrita661m@gmail.com"]
+    min_confidence: 0.35
+    max_per_hour: 20
+
+  telegram_bot: { enabled: false }
+  sms:          { enabled: false }
+  call:         { enabled: false }

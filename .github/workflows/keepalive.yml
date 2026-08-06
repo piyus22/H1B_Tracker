@@ -1,0 +1,83 @@
+name: keepalive
+
+# Stops GitHub silently switching your monitor off.
+#
+# GitHub disables scheduled workflows in a repository with no activity for 60
+# days. Crucially, *scheduled runs do not count as activity* -- only commits
+# reliably reset the clock. So a monitor that runs perfectly every 5 minutes
+# will still be switched off after 60 days, without warning, and you would only
+# discover it by noticing you had stopped getting alerts.
+#
+# Two independent defences, because this failing silently is the whole problem:
+#
+#   1. Call the "enable workflow" API every day. Re-enabling an already-enabled
+#      workflow is a harmless no-op, but if GitHub ever does disable it, this
+#      turns it straight back on within 24 hours.
+#
+#   2. Push a dated marker commit when the repo has been quiet for 40 days.
+#      This is what actually resets the 60-day clock. It is deliberately
+#      infrequent -- committing daily would bury your real history in noise.
+
+on:
+  schedule:
+    - cron: "17 6 * * *"      # daily, 06:17 UTC (odd minute: even times are congested)
+  workflow_dispatch:
+
+permissions:
+  actions: write              # to re-enable workflows
+  contents: write             # to push the marker commit
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # need full history to read the last commit date
+
+      - name: Re-enable scheduled workflows (no-op when already enabled)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for wf in monitor.yml keepalive.yml; do
+            if gh api --method PUT \
+                 "repos/${{ github.repository }}/actions/workflows/$wf/enable" \
+                 --silent 2>/dev/null; then
+              echo "  ok: $wf is enabled"
+            else
+              echo "  note: could not enable $wf (may not exist yet, or already active)"
+            fi
+          done
+
+      - name: Push a marker commit if the repo has been quiet
+        run: |
+          set -euo pipefail
+          LAST=$(git log -1 --format=%ct)
+          NOW=$(date +%s)
+          DAYS=$(( (NOW - LAST) / 86400 ))
+          echo "Last commit was $DAYS days ago."
+
+          if [ "$DAYS" -lt 40 ]; then
+            echo "Under the 40-day threshold - nothing to do."
+            exit 0
+          fi
+
+          echo "Over threshold; committing a marker to reset GitHub's 60-day timer."
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .keepalive
+          git commit -m "chore: keepalive marker (repo quiet for ${DAYS}d)"
+          git push
+
+      - name: Summary
+        run: |
+          {
+            echo "### Keepalive ran"
+            echo ""
+            echo "Scheduled workflows re-enabled (or confirmed already enabled)."
+            echo "Marker commit pushed only if the repo had been quiet 40+ days."
+            echo ""
+            echo "If your monitor ever goes silent, check the Actions tab first."
+          } >> "$GITHUB_STEP_SUMMARY"

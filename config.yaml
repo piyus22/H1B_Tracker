@@ -1,0 +1,102 @@
+# US visa slot monitor - India
+#
+# Secrets are NEVER written here. ${THING} is read from the environment or .env,
+# so this file stays safe to commit to a public repo.
+
+poll_seconds: 90          # daemon mode sweep interval (jittered +0-25%)
+state_db: state.db
+alert_log: alerts.jsonl    # every alert logged, so precision is measurable
+health_file: health.json  # tracks whether sources have gone blind
+heartbeat_hours: 24       # daily "still alive" ping; 0 to turn off
+log_level: INFO
+
+# ---------------------------------------------------------------- what to watch
+filters:
+  # NOTE: H-1B interview waiver (dropbox) ended 1 Oct 2025 -- H-1B is
+  # interview-only now. Dropbox is still listed here in case it comes back,
+  # and biometrics/OFC is a separate mandatory appointment worth catching.
+  visa_types: ["H-1B"]
+  appt_kinds: ["interview", "dropbox", "biometrics"]
+  consulates: []          # empty = all five Indian posts
+  min_confidence: 0.35    # below this, a sighting is treated as noise
+  earliest: null          # e.g. "2026-08-06" to ignore anything sooner
+  latest: null            # e.g. "2026-12-31" to ignore anything later
+  max_events_per_alert: 12
+
+# ------------------------------------------------------------------- where from
+sources:
+  visagrader:
+    enabled: true         # structured, no login, no JS. Your best free source.
+
+  reddit:
+    enabled: true
+    subreddits: ["h1b", "immigration", "USVisaSlots", "indianvisa"]
+
+  telegram:
+    enabled: false        # flip to true after you complete the Telethon login
+    api_id: ${TG_API_ID}
+    api_hash: ${TG_API_HASH}
+    phone: ${TG_PHONE}
+    session_path: tg.session
+    history_limit: 60
+    channels:
+      # Join these in the Telegram app FIRST -- you can only read what you can see.
+      # Verify each one yourself; channel names churn constantly and many are
+      # run by agents selling booking services rather than reporting slots.
+      # - "@usvisaslots"
+      # - "@visa_slots_india"
+
+# ------------------------------------------------------------------ how to yell
+notifications:
+  # Free, instant push to your phone. Install the ntfy app, subscribe to your
+  # topic. The topic name IS the password -- make it long and random.
+  ntfy:
+    enabled: true
+    server: https://ntfy.sh
+    topic: ${NTFY_TOPIC}
+    priority: 5           # 5 = max; bypasses Android DND if you allow it
+    min_confidence: 0.35
+    max_per_hour: 40
+
+  # Free, but phone push for email can lag minutes. Backup channel, not primary.
+  email:
+    enabled: true
+    host: smtp.gmail.com
+    port: 465
+    use_ssl: true
+    username: ${SMTP_USER}
+    password: ${SMTP_PASS}       # Gmail App Password, NOT your account password
+    from_addr: ${SMTP_USER}
+    to_addrs: ["amrita661m@gmail.com"]
+    min_confidence: 0.35
+    max_per_hour: 20
+
+  # Free and instant. Create a bot via @BotFather, then message it once so it
+  # can reply to you, and get your chat_id from @userinfobot.
+  telegram_bot:
+    enabled: false
+    bot_token: ${TG_BOT_TOKEN}
+    chat_id: ${TG_BOT_CHAT_ID}
+    min_confidence: 0.35
+    max_per_hour: 40
+
+  # PAID (~$0.01/msg). High confidence only, tight budget.
+  sms:
+    enabled: false
+    account_sid: ${TWILIO_SID}
+    auth_token: ${TWILIO_TOKEN}
+    from_number: ${TWILIO_FROM}
+    to_numbers: []
+    min_confidence: 0.70
+    max_per_hour: 6
+
+  # PAID (~$0.02/min). The only channel that reliably wakes you at 3am.
+  # Very high confidence only -- a false positive here is genuinely annoying.
+  call:
+    enabled: false
+    account_sid: ${TWILIO_SID}
+    auth_token: ${TWILIO_TOKEN}
+    from_number: ${TWILIO_FROM}
+    to_numbers: []
+    min_confidence: 0.85
+    max_per_hour: 2

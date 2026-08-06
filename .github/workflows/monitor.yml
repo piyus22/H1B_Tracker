@@ -1,0 +1,111 @@
+name: visa-slot-monitor
+
+# Free-tier notes:
+#   * PUBLIC repo  -> unlimited Actions minutes. This is the free path.
+#   * PRIVATE repo -> 2,000 min/month, which a 5-minute cron burns through in
+#     about a week. Keep the repo public; secrets stay private either way.
+#   * GitHub disables scheduled workflows after 60 days with no commits, and
+#     cron firing is best-effort -- delays of 5-20 minutes are normal.
+#     The daily heartbeat below, plus keepalive.yml, exist so that never
+#     happens silently.
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"     # the actual monitoring
+    - cron: "0 3 * * *"       # daily 03:00 UTC (08:30 IST) "still alive" heartbeat
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to run"
+        type: choice
+        options: [check, test_alert, heartbeat]
+        default: test_alert
+
+concurrency:
+  group: visa-monitor
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      # Fail LOUDLY rather than succeeding silently. Without this, a missing
+      # secret produces a green checkmark and zero alerts -- the worst possible
+      # outcome, because it looks like it's working.
+      - name: Preflight - is a notification channel configured?
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+        run: |
+          if [ -z "$NTFY_TOPIC" ] && [ -z "$SMTP_USER" ] && [ -z "$TG_BOT_TOKEN" ]; then
+            echo "::error title=No notification channel configured::This workflow would run and find slots, but would have no way to tell you."
+            echo ""
+            echo "  Fix: repo Settings -> Secrets and variables -> Actions"
+            echo "       -> New repository secret -> name: NTFY_TOPIC"
+            echo "       -> value: the topic from your local .env file"
+            echo ""
+            exit 1
+          fi
+          echo "Notification channel configured."
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements-core.txt
+
+      - name: Safety check
+        run: python check_safety.py
+
+      # The seen-set must survive between runs or every run re-alerts on
+      # everything already reported.
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            state.db
+            health.json
+            alerts.jsonl
+          key: vsm-state-${{ github.run_id }}
+          restore-keys: vsm-state-
+
+      - name: Run
+        env:
+          NTFY_TOPIC:     ${{ secrets.NTFY_TOPIC }}
+          SMTP_USER:      ${{ secrets.SMTP_USER }}
+          SMTP_PASS:      ${{ secrets.SMTP_PASS }}
+          TG_BOT_TOKEN:   ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_CHAT_ID: ${{ secrets.TG_BOT_CHAT_ID }}
+        run: |
+          MODE="${{ inputs.mode }}"
+          # Scheduled runs carry no inputs; the 03:00 cron is the heartbeat, all
+          # other schedules are normal checks. (At 03:00 both fire: one check,
+          # one heartbeat. That is intended.)
+          if [ -z "$MODE" ]; then
+            if [ "${{ github.event.schedule }}" = "0 3 * * *" ]; then
+              MODE=heartbeat
+            else
+              MODE=check
+            fi
+          fi
+          echo "mode: $MODE"
+          case "$MODE" in
+            test_alert) python -m vsm.main --config config.safe.yaml --test ;;
+            heartbeat)  python -m vsm.main --config config.safe.yaml --heartbeat ;;
+            *)          python -m vsm.main --config config.safe.yaml --once ;;
+          esac
+
+      - name: Save state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            state.db
+            health.json
+            alerts.jsonl
+          key: vsm-state-${{ github.run_id }}

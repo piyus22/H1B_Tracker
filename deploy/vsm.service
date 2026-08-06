@@ -1,0 +1,25 @@
+[Unit]
+Description=US visa slot monitor (India)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vsm
+WorkingDirectory=/opt/vsm
+EnvironmentFile=/opt/vsm/.env
+ExecStart=/opt/vsm/.venv/bin/python -m vsm.main --live
+Restart=always
+RestartSec=15
+StandardOutput=journal
+StandardError=journal
+
+# Basic hardening: this process needs the network and its own state dir, nothing else.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/vsm
+
+[Install]
+WantedBy=multi-user.target
