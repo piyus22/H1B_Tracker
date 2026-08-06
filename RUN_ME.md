@@ -7,7 +7,7 @@ won't check anything or send you anything until you start it. This page is how.
 
 ## Start here: 5 minutes on your Mac
 
-1. Open the `visa-slot-monitor` folder in Finder.
+1. Open the `H1B_Tracker` folder in Finder.
 2. Double-click **`START_HERE.command`**.
 3. Follow the prompts. It will install the free **ntfy** app's notification
    channel for you and send a test alert to your phone.
@@ -101,29 +101,31 @@ For slots that appear at 4am, that's a real gap. Which brings us to:
 Runs the check on GitHub's computers every 5 minutes, forever, whether your Mac
 is on or not. Free.
 
-**Creating the repo is only step 2 of 5.** A repo on its own does nothing — no
-files, no secret, no enabled workflow means no alerts. All five steps:
+**Your repo already exists:** <https://github.com/piyus22/H1B_Tracker>
+and this folder is already connected to it. Steps 1–2 are done.
 
-**1. Make a GitHub account** at github.com if you don't have one.
+**1–2. ~~Create the repo~~** — done.
 
-**2. Create a new repository.** Name it anything. **Make it Public.** This
-matters: public repos get unlimited free Actions minutes; private repos get
-2,000/month, which a 5-minute cron burns through in about a week. Your secrets
-do *not* go in the repo — they go in GitHub's encrypted secrets store, which
-stays private even on a public repo. That's exactly why every config file here
-uses `${NTFY_TOPIC}` placeholders instead of real values.
+**⚠️ Check it is Public.** Repo → *Settings* → scroll to the bottom. Public
+repos get unlimited free Actions minutes; **private repos get 2,000/month,
+which a 5-minute cron burns through in about a week** and then simply stops
+running. Your secrets don't live in the repo either way — they go in GitHub's
+encrypted secrets store, which stays private even on a public repo. That's
+exactly why every config file here uses `${NTFY_TOPIC}` placeholders.
 
-Tick **"Add a README file"** while creating it, so the repo isn't empty.
+**3. Push the code.** In Terminal:
 
-**3. Upload the files.** On the repo page: *Add file → Upload files*, then drag
-in everything from this folder **except `.env` and `.venv`**.
+```bash
+cd ~/Documents/Github_Repo/H1B_Tracker
+git add .
+git status          # confirm .env is NOT listed
+git commit -m "Add visa slot monitor"
+git push
+```
 
-> ⚠️ **Do not upload `.env`.** It contains your notification topic. `.gitignore`
-> excludes it automatically if you use git, but drag-and-drop upload does not
-> respect `.gitignore` — you have to leave it out yourself.
-
-Make sure the `.github` folder comes along; it holds the schedule. Finder hides
-dotfolders by default — press **Cmd+Shift+.** to reveal it.
+`.gitignore` already excludes `.env`, `.venv`, the databases and any Telegram
+session file — I verified each one with `git check-ignore`. The `git status`
+line above is worth actually reading before you commit, though.
 
 **4. Add your secret.** Repo → *Settings* → *Secrets and variables* → *Actions*
 → *New repository secret*:
@@ -146,7 +148,7 @@ alerts can actually reach you — not merely that the code ran.
 
 **5. Turn it on and test it.** Repo → *Actions* tab. If you see "Workflows
 aren't being run on this forked repository", click the button to enable them.
-Then: *visa-slot-monitor* → *Run workflow* → choose **test_alert** → *Run
+Then: *H1B_Tracker* → *Run workflow* → choose **test_alert** → *Run
 workflow*.
 
 Your phone should buzz within a minute. If it doesn't, click into the run and
@@ -203,7 +205,7 @@ Oracle Cloud's **Always Free** tier gives a genuinely free-forever ARM VM. Sign
 up at oracle.com/cloud/free, create an Ubuntu instance, then:
 
 ```bash
-git clone <your-repo> && cd visa-slot-monitor
+git clone <your-repo> && cd H1B_Tracker
 sudo bash deploy/install.sh
 sudo nano /opt/vsm/.env        # paste in your secrets
 sudo -u vsm /opt/vsm/.venv/bin/python -m vsm.main --test
