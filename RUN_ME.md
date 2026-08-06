@@ -192,8 +192,37 @@ opening, you'd start swiping both away.
 Actions tab. That's the whole point: it converts ambiguous silence into a
 signal you can act on.
 
-**Also know:** GitHub's scheduler is best-effort — runs are routinely 5–20
-minutes late when GitHub is busy. It is not a real-time system.
+### How often it ACTUALLY checks (important)
+
+The workflow asks for every 5 minutes. **You will not get every 5 minutes.**
+
+GitHub's `schedule` event is explicitly best-effort. In practice a `*/5` cron
+fires more like **every 15–60 minutes**, and under heavy load (around :00 and
+:30 past the hour, and midnight UTC) runs get delayed or dropped entirely.
+Five minutes is the shortest interval GitHub *accepts*, not one it honours.
+
+Also: on a brand-new repository, GitHub takes **15 minutes to over an hour**
+to even notice a new cron schedule. Your first automatic run may not appear
+for a while. That is not a fault.
+
+**Why this matters less than it sounds.** VisaGrader is crowdsourced — its
+rows are already minutes-to-hours old by the time they're published. Polling it
+every 5 minutes instead of every 20 would not have caught slots any sooner,
+because the *source* is the bottleneck, not the poller. You lose much less to
+GitHub's throttling here than you would against a live feed.
+
+**If the cadence proves too slow**, the fix is an external scheduler (cron-job.org,
+Google Cloud Scheduler, etc.) calling GitHub's `workflow_dispatch` API on a real
+timer. That needs a personal access token, so only bother if you find the delay
+is actually costing you.
+
+### Is it working?
+
+Go to the **Actions tab** (the list, not an individual run). You want to see
+runs appearing that say **"visa-slot-monitor"** *without* "Manually triggered".
+
+Give it an hour before worrying. If two hours pass with no automatic run at all,
+something is wrong — tell me.
 
 ---
 

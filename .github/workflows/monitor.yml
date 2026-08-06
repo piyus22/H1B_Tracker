@@ -11,7 +11,11 @@ name: visa-slot-monitor
 
 on:
   schedule:
-    - cron: "*/5 * * * *"     # the actual monitoring
+    # NOTE: 5 minutes is the shortest interval GitHub ACCEPTS, not one it
+    # honours. Real-world cadence for a */5 cron is 15-60 min, and runs are
+    # dropped entirely under load. Since VisaGrader's data is crowdsourced and
+    # already minutes-to-hours stale, this costs less accuracy than it appears.
+    - cron: "*/5 * * * *"     # the actual monitoring (best-effort)
     - cron: "0 3 * * *"       # daily 03:00 UTC (08:30 IST) "still alive" heartbeat
   workflow_dispatch:
     inputs:
